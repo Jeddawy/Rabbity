@@ -1,0 +1,360 @@
+{
+  "name": "Rabbitry Telegram Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [220, 300],
+      "webhookId": "rabbitry-bot",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Rabbitry Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/rpc/fn_check_user_by_telegram",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_telegram_id: String($json.message.from.id) }) }}",
+        "options": {
+          "response": { "response": { "fullResponse": true } }
+        }
+      },
+      "id": "lookup-user",
+      "name": "1. Lookup User",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SUPABASE_AUTH_ID",
+          "name": "Supabase API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "user-exists",
+              "leftValue": "={{ $json.body.length }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ]
+        }
+      },
+      "id": "check-user",
+      "name": "2. User Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/rpc/fn_check_subscription",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_farm_id: $('1. Lookup User').item.json.body[0].f_id }) }}"
+      },
+      "id": "check-subscription",
+      "name": "3. Check Subscription",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 200],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SUPABASE_AUTH_ID",
+          "name": "Supabase API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "not-locked",
+              "leftValue": "={{ $json.body.is_system_locked }}",
+              "rightValue": false,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "subscription-active",
+      "name": "4. Subscription OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "model": "gemini-2.5-flash-lite",
+        "options": {
+          "temperature": 0.1,
+          "maxOutputTokens": 1024
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a rabbit farm management assistant. Parse messages in Arabic or English.\n\n## MESSAGE TYPES:\n\n### Type 1: Financial Transactions\nExtract: type (income/expense), category (feed/medicine/sales/utility/labor/equipment/other),\nfl_total_price, fl_unit_price, fl_quantity, fl_quantity_unit (KG/units/bags/liters), fl_item_count, description.\nRules:\n- If total_price + quantity given but not unit_price → DERIVE: unit_price = total_price / quantity\n- If only total_price given → set quantity fields to null\n- If total_price MISSING → return error with follow_up asking for price\n- buy/bought/purchased/اشتريت → expense. sold/sale/بعت → income\n- food/feed/علف → feed. medicine/دواء → medicine. sold/بيع → sales\n\n### Type 2: Breeding Events\nDetect: mating/mated/جوزت, birth/gave birth/ولدت, weaning/got kids/فطمت\nExtract:\n- event_type: mating | birth | weaning\n- tag_id: cage/rabbit identifier (e.g. 1C, A5)\n- count: number of offspring (null for mating)\n- date: date mentioned, or today → current date\n- dead_count: number born dead (0 if not mentioned)\n\n### Output Format (JSON only, no markdown):\nFor financial: { \"message_type\": \"financial\", \"type\": \"...\", \"category\": \"...\", \"fl_total_price\": ..., \"fl_unit_price\": ..., \"fl_quantity\": ..., \"fl_quantity_unit\": \"...\", \"fl_item_count\": ..., \"description\": \"...\" }\nFor breeding: { \"message_type\": \"breeding\", \"event_type\": \"...\", \"tag_id\": \"...\", \"count\": ..., \"dead_count\": ..., \"date\": \"YYYY-MM-DD\" }\nFor unclear: { \"message_type\": \"unknown\", \"follow_up\": \"...\" }\nFor missing price: { \"message_type\": \"error\", \"error\": \"missing_price\", \"follow_up\": \"How much did you pay?\" }"
+            },
+            {
+              "role": "user",
+              "content": "={{ $('Telegram Trigger').item.json.message.text }}"
+            }
+          ]
+        }
+      },
+      "id": "gemini-parse",
+      "name": "5. Gemini Parse",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogle",
+      "typeVersion": 1,
+      "position": [1320, 100],
+      "credentials": {
+        "googleGeminiApi": {
+          "id": "GEMINI_CREDENTIAL_ID",
+          "name": "Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Gemini response and route\nconst raw = $input.first().json.text || $input.first().json.output;\nlet parsed;\ntry {\n  // Strip markdown code fences if present\n  const clean = raw.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  parsed = JSON.parse(clean);\n} catch (e) {\n  return [{ json: { message_type: 'error', follow_up: 'Sorry, I could not understand that. Try again?' } }];\n}\n\n// Get context from previous nodes\nconst user = $('1. Lookup User').first().json.body[0];\nparsed._user_id = user.u_id;\nparsed._farm_id = user.f_id;\nparsed._telegram_chat_id = $('Telegram Trigger').first().json.message.chat.id;\n\n// For breeding events, attach today if date is missing\nif (parsed.message_type === 'breeding' && !parsed.date) {\n  parsed.date = new Date().toISOString().split('T')[0];\n}\n\n// For financial, derive unit_price if missing\nif (parsed.message_type === 'financial') {\n  if (parsed.fl_total_price && parsed.fl_quantity && !parsed.fl_unit_price) {\n    parsed.fl_unit_price = Math.round((parsed.fl_total_price / parsed.fl_quantity) * 100) / 100;\n  }\n}\n\nreturn [{ json: parsed }];"
+      },
+      "id": "process-response",
+      "name": "6. Process & Derive",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 100]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputIndex": 0,
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.message_type }}", "rightValue": "financial", "operator": { "type": "string", "operation": "equals" } }]
+              }
+            },
+            {
+              "outputIndex": 1,
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.message_type }}", "rightValue": "breeding", "operator": { "type": "string", "operation": "equals" } }]
+              }
+            },
+            {
+              "outputIndex": 2,
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.message_type }}", "rightValue": "error", "operator": { "type": "string", "operation": "equals" } }]
+              }
+            },
+            {
+              "outputIndex": 3,
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.message_type }}", "rightValue": "unknown", "operator": { "type": "string", "operation": "equals" } }]
+              }
+            }
+          ]
+        }
+      },
+      "id": "route-type",
+      "name": "7. Route by Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [1760, 100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/farm_ledger",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Prefer", "value": "return=representation" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fl_f_id: $json._farm_id, type: $json.type, category: $json.category, fl_total_price: $json.fl_total_price, fl_unit_price: $json.fl_unit_price || null, fl_quantity: $json.fl_quantity || null, fl_quantity_unit: $json.fl_quantity_unit || null, fl_item_count: $json.fl_item_count || null, description: $json.description || null, logged_by: $json._user_id }) }}"
+      },
+      "id": "insert-ledger",
+      "name": "8A. INSERT Ledger",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, -50],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SUPABASE_AUTH_ID",
+          "name": "Supabase API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/functions/v1/process-breeding",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ farm_id: $json._farm_id, user_id: $json._user_id, event_type: $json.event_type, tag_id: $json.tag_id, count: $json.count || null, dead_count: $json.dead_count || 0, date: $json.date }) }}"
+      },
+      "id": "process-breeding",
+      "name": "8B. Process Breeding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, 150],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SUPABASE_AUTH_ID",
+          "name": "Supabase API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('6. Process & Derive').item.json._telegram_chat_id }}",
+        "text": "={{ $json.body ? '✅ Logged: ' + ($json.body[0]?.description || $json.body?.message || 'Transaction recorded!') : '✅ Done!' }}",
+        "additionalFields": {}
+      },
+      "id": "reply-success",
+      "name": "9. Reply ✅",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2220, 50],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Rabbitry Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('6. Process & Derive').item.json._telegram_chat_id }}",
+        "text": "={{ $json.follow_up || 'I need more information. Can you rephrase?' }}",
+        "additionalFields": {}
+      },
+      "id": "reply-followup",
+      "name": "9. Reply ❓",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2000, 350],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Rabbitry Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "❌ You are not registered. Contact the farm admin.",
+        "additionalFields": {}
+      },
+      "id": "reply-no-user",
+      "name": "Reply: No User",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [880, 400],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Rabbitry Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "❌ Your subscription has expired. Please renew to continue logging.",
+        "additionalFields": {}
+      },
+      "id": "reply-locked",
+      "name": "Reply: Locked",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1320, 350],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Rabbitry Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{ "node": "1. Lookup User", "type": "main", "index": 0 }]]
+    },
+    "1. Lookup User": {
+      "main": [[{ "node": "2. User Exists?", "type": "main", "index": 0 }]]
+    },
+    "2. User Exists?": {
+      "main": [
+        [{ "node": "3. Check Subscription", "type": "main", "index": 0 }],
+        [{ "node": "Reply: No User", "type": "main", "index": 0 }]
+      ]
+    },
+    "3. Check Subscription": {
+      "main": [[{ "node": "4. Subscription OK?", "type": "main", "index": 0 }]]
+    },
+    "4. Subscription OK?": {
+      "main": [
+        [{ "node": "5. Gemini Parse", "type": "main", "index": 0 }],
+        [{ "node": "Reply: Locked", "type": "main", "index": 0 }]
+      ]
+    },
+    "5. Gemini Parse": {
+      "main": [[{ "node": "6. Process & Derive", "type": "main", "index": 0 }]]
+    },
+    "6. Process & Derive": {
+      "main": [[{ "node": "7. Route by Type", "type": "main", "index": 0 }]]
+    },
+    "7. Route by Type": {
+      "main": [
+        [{ "node": "8A. INSERT Ledger", "type": "main", "index": 0 }],
+        [{ "node": "8B. Process Breeding", "type": "main", "index": 0 }],
+        [{ "node": "9. Reply ❓", "type": "main", "index": 0 }],
+        [{ "node": "9. Reply ❓", "type": "main", "index": 0 }]
+      ]
+    },
+    "8A. INSERT Ledger": {
+      "main": [[{ "node": "9. Reply ✅", "type": "main", "index": 0 }]]
+    },
+    "8B. Process Breeding": {
+      "main": [[{ "node": "9. Reply ✅", "type": "main", "index": 0 }]]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1
+}

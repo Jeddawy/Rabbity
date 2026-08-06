@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antigravity SaaS ERD | Architecture Specification</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.6.1/mermaid.min.js"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;600;700&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            color: #000000;
+        }
+
+        code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .mermaid {
+            display: flex;
+            justify-content: center;
+            background-color: white;
+            padding: 40px;
+            border-radius: 16px;
+        }
+
+        .card {
+            transition: all 0.2s ease-in-out;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+        }
+
+        .diagram-container::-webkit-scrollbar {
+            height: 8px;
+        }
+
+        .diagram-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+
+<body class="bg-[#f8fafc] text-black">
+
+    <nav class="bg-black text-white border-b border-slate-800 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-4">
+                <div class="bg-indigo-500 p-2 rounded-lg shadow-lg shadow-indigo-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">Project Antigravity</h1>
+                    <p class="text-[10px] text-slate-300 font-bold uppercase tracking-[0.2em]">SaaS Rabbitry
+                        Architecture v1.4</p>
+                </div>
+            </div>
+            <div class="hidden md:flex space-x-6 text-sm font-medium">
+                <a href="#schema" class="hover:text-indigo-400 transition">Schema</a>
+                <a href="#parsing" class="hover:text-indigo-400 transition">Parsing Logic</a>
+                <a href="#cardinality" class="hover:text-indigo-400 transition">Cardinality</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-6 py-12">
+
+        <!-- Architectural Highlights -->
+        <div id="logic" class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12">
+            <div class="card bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <div class="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z">
+                        </path>
+                    </svg>
+                </div>
+                <h3 class="font-bold text-lg mb-2 text-black">Inventory Anchor</h3>
+                <p class="text-sm text-black leading-relaxed">Direct <b>f_id ↔ r_f_id</b> relationship. Ensures rabbits
+                    remain in the tenant's inventory even if they are unassigned from a physical cage.</p>
+            </div>
+
+            <div class="card bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <div class="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z">
+                        </path>
+                    </svg>
+                </div>
+                <h3 class="font-bold text-lg mb-2 text-black">Sub-Ledger Detail</h3>
+                <p class="text-sm text-black leading-relaxed">The Ledger now supports <b>Unit Price</b> and <b>Item
+                        Count</b>. This allows for complex "Sold 60 rabbits at 110 EGP/kg" data points.</p>
+            </div>
+
+            <div class="card bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <div class="w-10 h-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z">
+                        </path>
+                    </svg>
+                </div>
+                <h3 class="font-bold text-lg mb-2 text-black">Named PK Strategy</h3>
+                <p class="text-sm text-black leading-relaxed">Primary Keys now use <b>initial prefixes</b> (u_id, f_id,
+                    etc.) to eliminate ambiguity in complex JOIN operations.</p>
+            </div>
+        </div>
+
+        <!-- The Main Diagram -->
+        <div id="schema"
+            class="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-200 overflow-hidden mb-12">
+            <div class="px-8 py-6 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                <h2 class="text-lg font-bold text-black tracking-tight">Final Entity Relationship Diagram</h2>
+                <div class="text-xs font-mono text-black px-3 py-1 bg-white border rounded-full shadow-sm">Mermaid
+                    Notation v1.4</div>
+            </div>
+            <div class="diagram-container p-10 overflow-x-auto">
+                <pre class="mermaid">
+erDiagram
+    %% --- Identity & SaaS Layer ---
+    USER ||--o{ FARM : "manages"
+    FARM ||--|| SUBSCRIPTION : "has tier"
+    
+    USER {
+        uuid u_id PK
+        string email
+        string telegram_id UK
+        string role "admin | manager | supervisor"
+    }
+
+    FARM {
+        uuid f_id PK
+        uuid f_u_id FK
+        string name
+        string location
+    }
+
+    SUBSCRIPTION {
+        uuid s_id PK
+        uuid s_f_id FK
+        enum tier "basic | pro | ultra"
+        boolean is_system_locked "Commercial Lock"
+        date expires_at
+    }
+
+    %% --- Infrastructure Layer ---
+    FARM ||--|{ CAGE : "contains"
+    CAGE |o--o| RABBIT : "houses (optional)"
+
+    CAGE {
+        uuid c_id PK
+        uuid c_f_id FK
+        string label "e.g. 1A"
+        enum zone "production | fattening"
+    }
+
+    %% --- Inventory Layer ---
+    FARM ||--|{ RABBIT : "owns"
+    RABBIT ||--o{ BREEDING_SESSION : "participates in"
+    
+    RABBIT {
+        uuid r_id PK
+        uuid r_f_id FK
+        uuid r_c_id FK
+        string tag_id "Human ID: 1C"
+        enum gender
+        boolean is_operational_locked "Medical Lock"
+    }
+
+    %% --- Production Layer ---
+    BREEDING_SESSION ||--o| LITTER : "results in"
+    
+    BREEDING_SESSION {
+        uuid bs_id PK
+        uuid bs_f_id FK
+        uuid bs_mother_r_id FK
+        uuid bs_buck_r_id FK
+        date mating_date
+        date expected_delivery
+        enum status "mated | pregnant | failed"
+    }
+
+    LITTER {
+        uuid l_id PK
+        uuid l_f_id FK
+        uuid l_bs_id FK
+        int born_alive
+        int born_dead
+        date expected_weaning
+        enum status "nursing | weaned"
+    }
+
+    %% --- Monitoring & Financials ---
+    FARM ||--|{ FARM_LEDGER : "logs"
+    LITTER ||--o{ FARM_LEDGER : "attributed to (Sales)"
+    
+    FARM_LEDGER {
+        uuid fl_id PK
+        uuid fl_f_id FK
+        uuid fl_l_id FK "Optional: Link to specific Litter"
+        enum type "income | expense"
+        enum category "feed | medicine | sales | utility"
+        float fl_total_price "Total Money (EGP)"
+        float fl_unit_price "Price per Kilo/Unit"
+        float fl_quantity "Total Weight (KG)"
+        int fl_item_count "Count (e.g. 60 rabbits)"
+        string description
+        timestamptz created_at
+    }
+
+    SENSOR_LOG {
+        bigint sl_id PK
+        uuid sl_f_id FK
+        timestamptz timestamp
+        float value
+    }
+                </pre>
+            </div>
+        </div>
+
+        <!-- Parsing Logic Section -->
+        <div id="parsing" class="bg-black text-white p-8 rounded-3xl border border-slate-800 shadow-2xl mb-12">
+            <h2 class="text-2xl font-bold mb-6 tracking-tight">AI Parsing Logic (Complex Examples)</h2>
+            <p class="text-slate-400 text-sm mb-8 leading-relaxed">The AI middleware now maps complex sales data to
+                specific granular fields in <b>FARM_LEDGER</b>:</p>
+
+            <div class="space-y-4">
+                <div class="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                    <div class="text-xs font-bold text-indigo-400 mb-2 uppercase tracking-widest">Input: "Sold 100 Kg
+                        with price 110 EGP/kilo, and amount 60 rabbit"</div>
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-xs font-mono">
+                        <div>type: <span class="text-emerald-400">income</span></div>
+                        <div>fl_total_price: <span class="text-white">11000</span></div>
+                        <div>fl_unit_price: <span class="text-white">110</span></div>
+                        <div>fl_quantity: <span class="text-white">100 (KG)</span></div>
+                        <div>fl_item_count: <span class="text-white">60</span></div>
+                    </div>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-xl border border-slate-800">
+                    <div class="text-xs font-bold text-indigo-400 mb-2 uppercase tracking-widest">Input: "buy 1000 KG
+                        food for 20000 EGP"</div>
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-xs font-mono">
+                        <div>type: <span class="text-rose-400">expense</span></div>
+                        <div>fl_total_price: <span class="text-white">20000</span></div>
+                        <div>fl_unit_price: <span class="text-white">20 (derived)</span></div>
+                        <div>fl_quantity: <span class="text-white">1000</span></div>
+                        <div>fl_item_count: <span class="text-white">null</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cardinality Breakdown -->
+        <div id="cardinality" class="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
+            <h2 class="text-2xl font-bold mb-8 text-black tracking-tight">Cardinality & Implementation Guide</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+
+                <div>
+                    <h4 class="text-sm font-bold text-indigo-600 uppercase mb-4 tracking-widest">Structural Rules</h4>
+                    <ul class="space-y-4">
+                        <li class="flex items-start">
+                            <code
+                                class="text-xs bg-slate-100 px-2 py-1 rounded mr-3 text-black">USER (u_id) : FARM [1:N]</code>
+                            <p class="text-sm text-black">One user manages multiple farms via the <b>f_u_id</b> foreign
+                                key.</p>
+                        </li>
+                        <li class="flex items-start">
+                            <code
+                                class="text-xs bg-slate-100 px-2 py-1 rounded mr-3 text-black">FARM (f_id) : SUB [1:1]</code>
+                            <p class="text-sm text-black">Strict 1:1 coupling via <b>s_f_id</b> for subscription
+                                enforcement.</p>
+                        </li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4 class="text-sm font-bold text-indigo-600 uppercase mb-4 tracking-widest">Production Analysis
+                        Rules</h4>
+                    <ul class="space-y-4">
+                        <li class="flex items-start">
+                            <code
+                                class="text-xs bg-slate-100 px-2 py-1 rounded mr-3 text-black">LITTER (l_id) : LEDGER [1:N]</code>
+                            <p class="text-sm text-black">One litter can generate multiple income entries (sales in
+                                batches). Essential for calculating ROI per Mother.</p>
+                        </li>
+                        <li class="flex items-start">
+                            <code
+                                class="text-xs bg-slate-100 px-2 py-1 rounded mr-3 text-black">FARM (f_id) : LEDGER [1:N]</code>
+                            <p class="text-sm text-black">The central financial history for all farm operational costs.
+                            </p>
+                        </li>
+                    </ul>
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="border-t border-slate-200 py-12 bg-white mt-12">
+        <div class="max-w-7xl mx-auto px-6 text-center">
+            <p class="text-black text-sm">&copy; 2026 Project Antigravity Architecture Team</p>
+            <p class="text-slate-500 text-[10px] uppercase mt-2">Built for Scalable Agricultural SaaS Operations</p>
+        </div>
+    </footer>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'base',
+            themeVariables: {
+                primaryColor: '#ffffff',
+                primaryTextColor: '#000000',
+                primaryBorderColor: '#000000',
+                lineColor: '#000000',
+                secondaryColor: '#f8fafc',
+                tertiaryColor: '#000000',
+                mainBkg: '#ffffff',
+                nodeBorder: '#000000',
+                clusterBkg: '#f1f5f9'
+            }
+        });
+    </script>
+</body>
+
+</html>

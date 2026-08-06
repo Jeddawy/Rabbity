@@ -1,0 +1,15 @@
+version: "3.8"
+
+services:
+  rabbitry:
+    build: .
+    container_name: rabbitry-bot
+    restart: always
+    environment:
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - DATABASE_URL_SYNC=sqlite:///data/rabbitry.db
+    volumes:
+      - rabbitry-data:/app/data
+
+volumes:
+  rabbitry-data:

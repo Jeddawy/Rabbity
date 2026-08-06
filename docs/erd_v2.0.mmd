@@ -1,0 +1,233 @@
+erDiagram
+    %% ============================================================
+    %% Rabbitry SaaS — ERD v2.0
+    %% Full Entity Relationship Diagram
+    %% Updated: 2026-03-24
+    %% ============================================================
+
+    %% --- Identity & SaaS Layer ---
+    USER ||--o{ FARM : "manages"
+    FARM ||--|| SUBSCRIPTION : "has tier"
+    USER ||--o{ NOTIFICATION : "receives"
+    FARM ||--o{ NOTIFICATION : "generates"
+
+    USER {
+        uuid u_id PK
+        text email UK
+        text telegram_id UK
+        text full_name
+        user_role role "admin | manager | supervisor"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    FARM {
+        uuid f_id PK
+        uuid f_u_id FK "→ user.u_id"
+        text name
+        text location
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    SUBSCRIPTION {
+        uuid s_id PK
+        uuid s_f_id FK_UK "→ farm.f_id (1:1)"
+        subscription_tier tier "basic | pro | ultra"
+        boolean is_system_locked "Commercial Lock"
+        timestamptz expires_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% --- Infrastructure Layer ---
+    FARM ||--|{ CAGE : "contains"
+    CAGE |o--o| RABBIT : "houses (optional)"
+
+    CAGE {
+        uuid c_id PK
+        uuid c_f_id FK "→ farm.f_id"
+        text label "e.g. 1A, 23B, 50E"
+        cage_zone zone "production | fattening | quarantine"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% --- Inventory Layer ---
+    FARM ||--|{ RABBIT : "owns (Inventory Anchor)"
+    RABBIT ||--o{ BREEDING_SESSION : "participates in"
+    LITTER ||--o{ RABBIT : "offspring"
+
+    RABBIT {
+        uuid r_id PK
+        uuid r_f_id FK "→ farm.f_id"
+        uuid r_c_id FK "→ cage.c_id (nullable)"
+        uuid r_parent_l_id FK "→ litter.l_id (nullable)"
+        text tag_id UK "Human: 1A or 1A-L1-K3"
+        rabbit_gender gender "male | female"
+        rabbit_status status "active | growing | sold | deceased | archived"
+        boolean is_operational_locked "Medical Lock"
+        numeric weight_kg
+        date birth_date
+        timestamptz last_weighed_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% --- Production Layer ---
+    BREEDING_SESSION ||--o| LITTER : "results in"
+
+    BREEDING_SESSION {
+        uuid bs_id PK
+        uuid bs_f_id FK "→ farm.f_id"
+        uuid bs_mother_r_id FK "→ rabbit.r_id"
+        uuid bs_buck_r_id FK "→ rabbit.r_id (nullable)"
+        date mating_date
+        date expected_delivery "auto: mating + 31 days"
+        date actual_delivery
+        breeding_status status "mated | pregnant | delivered | failed | cancelled"
+        text notes
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    LITTER {
+        uuid l_id PK
+        uuid l_f_id FK "→ farm.f_id"
+        uuid l_bs_id FK_UK "→ breeding_session.bs_id (1:1)"
+        int born_alive
+        int born_dead
+        int weaned_count
+        date expected_weaning "auto: delivery + 30 days"
+        date weaning_date
+        litter_status status "nursing | weaned | sold | partial_loss"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% --- Financial Layer ---
+    FARM ||--|{ FARM_LEDGER : "logs"
+    LITTER ||--o{ FARM_LEDGER : "attributed to (Sales)"
+
+    FARM_LEDGER {
+        uuid fl_id PK
+        uuid fl_f_id FK "→ farm.f_id"
+        uuid fl_l_id FK "→ litter.l_id (nullable)"
+        ledger_type type "income | expense"
+        ledger_category category "feed | medicine | sales | utility | labor | equipment | other"
+        numeric fl_total_price "Total EGP"
+        numeric fl_unit_price "Price per unit"
+        numeric fl_quantity "Weight or count"
+        quantity_unit fl_quantity_unit "KG | units | bags | liters"
+        int fl_item_count "e.g. 60 rabbits"
+        text description
+        uuid logged_by "→ user.u_id"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    %% --- Monitoring Layer ---
+    FARM ||--o{ SENSOR_LOG : "monitors"
+
+    SENSOR_LOG {
+        bigint sl_id PK
+        uuid sl_f_id FK "→ farm.f_id"
+        text sensor_type "temperature | humidity"
+        numeric value
+        timestamptz recorded_at
+    }
+
+    %% --- Notification Engine ---
+    NOTIFICATION {
+        uuid n_id PK
+        uuid n_f_id FK "→ farm.f_id"
+        uuid n_u_id FK "→ user.u_id"
+        notification_type type "see list below"
+        uuid ref_id "→ bs_id or l_id or s_id"
+        text message
+        boolean is_sent "default false"
+        timestamptz scheduled_at
+        timestamptz sent_at
+        timestamptz created_at
+    }
+
+    %% ============================================================
+    %% NOTIFICATION TYPES (5)
+    %% ============================================================
+    %% 1. kindling_alert      — 7 days before expected delivery
+    %% 2. weaning_alert       — 3 days before expected weaning
+    %% 3. remating_reminder   — on weaning day (auto-created by fn_process_weaning)
+    %% 4. subscription_warning — 7 days before subscription expiry
+    %% 5. daily_summary       — every day at 8 PM (if transactions exist)
+    %% ============================================================
+
+    %% ============================================================
+    %% OFFSPRING TAG STRATEGY (Deterministic & Unique)
+    %% Pattern: {mother_tag}-L{litter_sequence}-K{kit_number}
+    %% Example: Mother "1A", 2nd litter, 3rd kit → "1A-L2-K3"
+    %% Generated atomically by fn_process_weaning()
+    %% ============================================================
+
+    %% ============================================================
+    %% BREEDING LIFECYCLE (Telegram NL Commands)
+    %% ============================================================
+    %% "mating 1C today" / "جوزت ١C النهاردة"
+    %%   → fn_process_mating() → INSERT breeding_session
+    %%   → expected_delivery = mating_date + 31 days
+    %%   → guards: no duplicate active pregnancies
+    %%
+    %% "1C gave birth 7 today" / "١C ولدت ٧ النهاردة"
+    %%   → fn_process_birth() → UPDATE session + INSERT litter
+    %%   → expected_weaning = delivery_date + 30 days
+    %%   → atomic transaction
+    %%
+    %% "got 7 kids from 1C" / "فطمت ٧ من ١C"
+    %%   → fn_process_weaning() → UPDATE litter + INSERT rabbits × N
+    %%   → creates offspring with deterministic tags
+    %%   → auto-creates remating_reminder notification
+    %%   → atomic transaction
+    %% ============================================================
+
+    %% ============================================================
+    %% SECURITY
+    %% ============================================================
+    %% RLS enabled on ALL tenant-scoped tables (rls_policies.sql)
+    %% Edge Functions validate farm ownership before processing
+    %% Service role (pg_cron, Edge Functions) bypasses RLS
+    %% ============================================================
+
+    %% ============================================================
+    %% DEPLOYMENT ORDER
+    %% ============================================================
+    %% 1. schema.sql            — tables, enums, triggers, indexes, views
+    %% 2. seed.sql              — user, farm, cages, mothers (configurable grid)
+    %% 3. helpers.sql           — SQL functions for n8n (user lookup, sub check)
+    %% 4. breeding_functions.sql — transaction-safe mating/birth/weaning
+    %% 5. cron_setup.sql        — pg_cron daily alerts + keep-alive
+    %% 6. rls_policies.sql      — row level security (run after seeding)
+    %% 7. test_samples.sql      — 17 Arabic+English test cases
+    %% ============================================================
+
+    %% ============================================================
+    %% PROJECT FILE MAP
+    %% ============================================================
+    %% supabase/
+    %%   schema.sql              — 10 tables, 11 enums, triggers, views
+    %%   seed.sql                — dynamic cage grid (rows × cages)
+    %%   helpers.sql             — SQL RPC functions for n8n
+    %%   breeding_functions.sql  — atomic mating/birth/weaning
+    %%   cron_setup.sql          — pg_cron alerts + keep-alive
+    %%   rls_policies.sql        — tenant isolation
+    %%   test_samples.sql        — 17 test cases (AR+EN)
+    %%   functions/
+    %%     process-breeding/     — Edge Function: breeding events
+    %%     send-telegram-alert/  — Edge Function: notification sender
+    %% n8n/
+    %%   rabbitry_bot_workflow.json — 13-node importable workflow
+    %% docs/
+    %%   erd_v2.0.mmd            — this file
+    %%   phase2_setup.md         — setup guide
+    %%   test_cases.md           — Gemini parsing reference
+    %% test/
+    %%   bot_simulator.py        — local terminal bot (SQLite, zero-setup)
+    %% ============================================================
